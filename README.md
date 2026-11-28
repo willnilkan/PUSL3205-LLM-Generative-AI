@@ -2,6 +2,8 @@
 
 A portfolio monorepo containing all six practical laboratories for **PUSL 3205 – Large Language Models and Generative AI**, progressing from local LLM setup and prompt engineering to building a character-level Transformer from scratch, LoRA fine-tuning, RAG with cross-encoder reranking, and tool-using AI agents.
 
+> 📄 **Portfolio Reflection:** Read the module-wide synthesis, technical challenges, and ethical/deployment insights in **[`Final-Reflection.md`](./Final-Reflection.md)**.
+
 ## Labs Overview
 
 | Lab | Folder | Focus | Key Technologies |

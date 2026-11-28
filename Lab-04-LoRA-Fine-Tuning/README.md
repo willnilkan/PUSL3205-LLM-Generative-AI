@@ -1,23 +1,32 @@
-# Campus Essentials Customer Support — LoRA Fine-Tuning (`Qwen2.5-0.5B-Instruct`)
+# Lab 04 — LoRA Fine-Tuning: Campus Essentials Support Assistant
 
-This project fine-tunes **`Qwen/Qwen2.5-0.5B-Instruct`** using **LoRA** (`peft` + `trl`) on a curated 30-example Q&A dataset for **Campus Essentials** (a university campus store), turning a generic base LLM into a policy-grounded customer support assistant.
+## Laboratory Session
+- **Module:** PUSL 3205 – Large Language Models and Generative AI
+- **Session:** Lab 04 – Parameter-Efficient Fine-Tuning (LoRA) of `Qwen/Qwen2.5-0.5B-Instruct`
+- **Artifacts:** [`fine_tune_campus_essentials_lora.ipynb`](./fine_tune_campus_essentials_lora.ipynb), [`fine_tune_campus_essentials_lora.py`](./fine_tune_campus_essentials_lora.py), [`REPORT.md`](./REPORT.md), [`requirements.txt`](./requirements.txt)
 
-## Project Structure
+## Objective
+Fine-tune `Qwen/Qwen2.5-0.5B-Instruct` using Low-Rank Adaptation (`peft` + `trl`) so the model accurately learns domain-specific policies, pricing, and out-of-scope boundaries for **Campus Essentials** (the university campus store) and demonstrates clear quantitative improvement over the base model.
 
-- `fine_tune_campus_essentials_lora.ipynb` — Executed Google Colab notebook (NVIDIA Tesla T4 GPU) with full outputs and BLEU evaluation.
-- `fine_tune_campus_essentials_lora.py` — Clean standalone Python script (CPU & CUDA compatible).
-- `REPORT.md` — Detailed technical report covering root-cause diagnosis, hyperparameters, loss convergence (`0.2855`), qualitative results, and BLEU scores (`1.93` → `32.74`).
-- `requirements.txt` — Python dependencies.
-- `.gitignore` — Excludes model checkpoints/adapters (`uni_fundamentals_lora/`) and cache files.
+## Tasks and Implementation
+1. **Notebook Refactoring & Cleanup:** Consolidated all dependencies (`transformers`, `datasets`, `peft`, `trl`, `accelerate`, `bitsandbytes`, `torchao>=0.16.0`, `sacrebleu`) into a single setup cell, removed redundant debug cells, and structured the workflow into 8 Markdown-documented stages.
+2. **Dataset Expansion:** Expanded the Campus Essentials Q&A dataset from 10 to **30 diverse pairs** covering store hours, library-adjacent location, cash/card payments, 7-day damaged-item exchanges with receipt, notebooks (LKR 350), StudyPack Mini (LKR 875), 13% Wednesday notebook discount, 36-hour textbook holds, USB drives, T-shirts, and out-of-scope refusals.
+3. **System Prompt & Hyperparameter Tuning:** Added a consistent store `SYSTEM_PROMPT` to `format_example()` and `generate_answer()`. Configured `LoraConfig(r=8, lora_alpha=16, lora_dropout=0.05)` (`4,399,104` trainable params = `0.8826%`) and `SFTConfig(per_device_train_batch_size=2, gradient_accumulation_steps=1, num_train_epochs=15, learning_rate=2e-4)`.
+4. **CPU/GPU Portability:** Conditioned `device_map`, `low_cpu_mem_usage`, `gradient_checkpointing`, and `dataloader_pin_memory` on `torch.cuda.is_available()`.
 
-## LoRA Configuration
+## Results and Evidence
+- **Hardware:** NVIDIA Tesla T4 GPU (14.56 GB VRAM) in Google Colab
+- **Training:** 15 epochs (**225 steps**), Final Training Loss = **`0.2855`** (vs. `4.0235` in the original 6-step baseline)
+- **Quantitative (`sacrebleu`):** Base Model BLEU = **`1.93`** → Fine-Tuned Model BLEU = **`32.74`** (+30.81 points)
+- **Qualitative:** Accurately recalled StudyPack Mini pricing (LKR 875), 13% Wednesday discount, and 36-hour textbook hold, with full outputs preserved in [`fine_tune_campus_essentials_lora.ipynb`](./fine_tune_campus_essentials_lora.ipynb) and [`REPORT.md`](./REPORT.md).
 
-- **Base Model:** `Qwen/Qwen2.5-0.5B-Instruct`
-- **Rank (`r`):** `8`
-- **Alpha (`lora_alpha`):** `16`
-- **Dropout:** `0.05`
-- **Target Modules:** `q_proj`, `k_proj`, `v_proj`, `o_proj`, `gate_proj`, `up_proj`, `down_proj`
-- **Trainable Parameters:** `4,399,104` / `498,431,872` (`0.8826%`)
+## Observations
+- Increasing gradient updates from 6 to 225 steps and adding a consistent system prompt eliminated the severe underfitting seen in the baseline.
+- Minor overfitting/hallucination remained on out-of-scope (`laptop chargers`) and combined-item queries due to the small 30-example dataset and 0.5B model size.
+
+## Learning Outcomes
+- Diagnosed and resolved LLM underfitting through dataset curation, chat-template alignment, and SFT hyperparameter tuning.
+- Implemented and benchmarked LoRA adapters using `peft`, `trl`, and `sacrebleu`.
 
 ## Setup & Run
 
@@ -25,47 +34,3 @@ This project fine-tunes **`Qwen/Qwen2.5-0.5B-Instruct`** using **LoRA** (`peft` 
 pip install -r requirements.txt
 python fine_tune_campus_essentials_lora.py
 ```
-
-Or open `fine_tune_campus_essentials_lora.ipynb` in Google Colab with a **T4 GPU** runtime and run all cells.
-
-## Inference Quick Start (`PeftModel`)
-
-```python
-import torch
-from peft import PeftModel
-from transformers import AutoModelForCausalLM, AutoTokenizer
-
-base_model_name = "Qwen/Qwen2.5-0.5B-Instruct"
-adapter_path = "./uni_fundamentals_lora/final_adapter"
-system_prompt = (
-    "You are a helpful customer support assistant for Campus Essentials, "
-    "the university campus store. Answer concisely and accurately based on store policies."
-)
-
-tokenizer = AutoTokenizer.from_pretrained(adapter_path)
-base_model = AutoModelForCausalLM.from_pretrained(
-    base_model_name,
-    dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
-    device_map="auto" if torch.cuda.is_available() else None,
-)
-model = PeftModel.from_pretrained(base_model, adapter_path)
-model.eval()
-
-messages = [
-    {"role": "system", "content": system_prompt},
-    {"role": "user", "content": "How much is the StudyPack Mini?"},
-]
-prompt = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
-
-with torch.no_grad():
-    outputs = model.generate(**inputs, max_new_tokens=120, do_sample=False, pad_token_id=tokenizer.pad_token_id)
-
-answer = tokenizer.decode(outputs[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True).strip()
-print(answer)
-```
-
-## Results Summary (Tesla T4 GPU)
-
-- **Training:** 15 epochs (225 steps), Final Training Loss = `0.2855`
-- **Corpus BLEU (`sacrebleu`):** Base Model `1.93` → Fine-Tuned Model **`32.74`**
