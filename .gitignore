@@ -1,0 +1,30 @@
+# Python & Jupyter
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Virtual environments & secrets
+.venv/
+venv/
+env/
+.env
+*.env
+
+# Model weights, checkpoints & datasets
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.parquet
+uni_fundamentals_lora/
+chroma_db/
+data/*.pdf
+
+# Logs & OS files
+logs/
+wandb/
+*.log
+.DS_Store
+Thumbs.db
